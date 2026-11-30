@@ -274,7 +274,7 @@ jQuery(document).on('ready', function () {
 👉🏻 <a href="${data.order_link}"><b>ЗАБРОНИРОВАТЬ</b></a>`)
                 }
 
-                function sendMessage(data) {
+                function sendMessageOld(data) {
                     if (data.house.is_terem) {
                         data.house.calendar = data.house.calendar.replace(' ', ' №')
                     }
@@ -286,6 +286,49 @@ jQuery(document).on('ready', function () {
                     $spinner.removeClass('spinner_show')
                     if (xhr.status != 200) {
                         $spinner.removeClass('spinner_show')
+                    }
+                }
+
+                async function sendMessage(data) {
+                    if (data.house.is_terem) {
+                        data.house.calendar = data.house.calendar.replace(' ', ' №');
+                    }
+
+                    // ВАЖНО: проверьте, нет ли внутри tgTemplate(data) функции encodeURIComponent().
+                    // Для FormData нужен обычный текст с HTML-тегами без URL-кодирования.
+                    const text = tgTemplate(data);
+
+                    try {
+                        // 1. Скачиваем картинку силами браузера
+                        const imgResponse = await fetch(data.photo);
+                        if (!imgResponse.ok) {
+                            throw new Error(`Ошибка загрузки фото с сайта: ${imgResponse.status}`);
+                        }
+                        const imgBlob = await imgResponse.blob();
+
+                        // 2. Собираем форму для отправки
+                        const formData = new FormData();
+                        formData.append('chat_id', `-${data.tg.chat_id}`);
+                        formData.append('photo', imgBlob, 'photo.jpg');
+                        formData.append('caption', text);
+                        formData.append('parse_mode', 'HTML');
+
+                        // 3. Отправляем POST-запрос в Telegram
+                        const url = `https://api.telegram.org/bot${data.tg.token}/sendPhoto`;
+                        const response = await fetch(url, {
+                            method: 'POST',
+                            body: formData
+                        });
+
+                        const result = await response.json();
+                        if (!result.ok) {
+                            console.error('Ошибка Telegram API:', result.description);
+                        }
+                    } catch (error) {
+                        console.error('Ошибка при отправке сообщения:', error);
+                    } finally {
+                        // Спиннер скроется только после реального завершения запроса
+                        $spinner.removeClass('spinner_show');
                     }
                 }
             })
