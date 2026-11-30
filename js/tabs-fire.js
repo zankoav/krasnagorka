@@ -243,7 +243,7 @@ jQuery(document).on('ready', function () {
                 } else {
                     if (!$spinner.hasClass('spinner_show')) {
                         const data = await getData(result)
-                        await sendMessage(data)
+                        sendMessage(data)
                     }
                 }
 
@@ -289,44 +289,63 @@ jQuery(document).on('ready', function () {
                     }
                 }
 
-                async function sendMessage(data) {
+                function sendMessage(data) {
                     if (data.house.is_terem) {
                         data.house.calendar = data.house.calendar.replace(' ', ' №');
                     }
 
-                    // Убедитесь, что текст без encodeURIComponent!
-                    const text = decodeURIComponent(tgTemplate(data));
-
-                    // Добавляем невидимую ссылку на фото в начало текста
-                    const textWithPhoto = `<a href="${data.photo}">&#8205;</a>${text}`;
-
+                    // Раскодируем текст, так как FormData сам кодирует данные (убирает лимит в 1024 символа от %D0%...)
+                    let text = tgTemplate(data);
                     try {
-                        const url = `https://telegram.org{data.tg.token}/sendMessage`;
-                        const response = await fetch(url, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                chat_id: `-${data.tg.chat_id}`,
-                                text: textWithPhoto,
-                                parse_mode: 'HTML',
-                                link_preview_options: {
-                                    url: data.photo,
-                                    prefer_large_media: true,
-                                    show_above_text: true // Картинка отобразится НАД текстом, как в sendPhoto
-                                }
-                            })
-                        });
+                        text = decodeURIComponent(text);
+                    } catch (e) {}
 
-                        const result = await response.json();
-                        if (!result.ok) {
-                            console.error('Ошибка Telegram API:', result.description);
+                    // 1. Скачиваем картинку через XMLHttpRequest
+                    const imgXhr = new XMLHttpRequest();
+                    imgXhr.open('GET', data.photo, true);
+                    imgXhr.responseType = 'blob';
+
+                    imgXhr.onload = function () {
+                        if (imgXhr.status !== 200) {
+                            console.error('Не удалось скачать фото:', imgXhr.status);
+                            $spinner.removeClass('spinner_show');
+                            return;
                         }
-                    } catch (error) {
-                        console.error('Ошибка при отправке:', error);
-                    } finally {
+
+                        // 2. Формируем FormData с файлом
+                        const formData = new FormData();
+                        formData.append('chat_id', `-${data.tg.chat_id}`);
+                        formData.append('photo', imgXhr.response, 'photo.jpg');
+                        formData.append('caption', text);
+                        formData.append('parse_mode', 'HTML');
+
+                        // 3. Отправляем в Telegram через XMLHttpRequest
+                        const tgXhr = new XMLHttpRequest();
+                        tgXhr.open('POST', `https://telegram.org{data.tg.token}/sendPhoto`, true);
+
+                        tgXhr.onload = function () {
+                            $spinner.removeClass('spinner_show');
+                            if (tgXhr.status !== 200) {
+                                console.error('Ошибка Telegram:', tgXhr.responseText);
+                            }
+                        };
+
+                        tgXhr.onerror = function () {
+                            $spinner.removeClass('spinner_show');
+                            console.error('Сетевая ошибка при отправке в Telegram');
+                        };
+
+                        tgXhr.send(formData);
+                    };
+
+                    imgXhr.onerror = function () {
                         $spinner.removeClass('spinner_show');
-                    }
+                        console.error('Ошибка CORS или сети при загрузке фото с сайта');
+                    };
+
+                    imgXhr.send();
                 }
+
 
             })
         }
