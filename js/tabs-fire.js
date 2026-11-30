@@ -321,7 +321,7 @@ jQuery(document).on('ready', function () {
 
                         // 3. Отправляем в Telegram через XMLHttpRequest
                         const tgXhr = new XMLHttpRequest();
-                        tgXhr.open('POST', `https://telegram.org{data.tg.token}/sendPhoto`, true);
+                        tgXhr.open('POST', `https://api.telegram.org/bot${data.tg.token}/sendPhoto`, true);
 
                         tgXhr.onload = function () {
                             $spinner.removeClass('spinner_show');
