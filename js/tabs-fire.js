@@ -294,30 +294,27 @@ jQuery(document).on('ready', function () {
                         data.house.calendar = data.house.calendar.replace(' ', ' №');
                     }
 
-                    // ВАЖНО: проверьте, нет ли внутри tgTemplate(data) функции encodeURIComponent().
-                    // Для FormData нужен обычный текст с HTML-тегами без URL-кодирования.
-                    const text = tgTemplate(data);
+                    // Убедитесь, что текст без encodeURIComponent!
+                    const text = decodeURIComponent(tgTemplate(data));
+
+                    // Добавляем невидимую ссылку на фото в начало текста
+                    const textWithPhoto = `<a href="${data.photo}">&#8205;</a>${text}`;
 
                     try {
-                        // 1. Скачиваем картинку силами браузера
-                        const imgResponse = await fetch(data.photo);
-                        if (!imgResponse.ok) {
-                            throw new Error(`Ошибка загрузки фото с сайта: ${imgResponse.status}`);
-                        }
-                        const imgBlob = await imgResponse.blob();
-
-                        // 2. Собираем форму для отправки
-                        const formData = new FormData();
-                        formData.append('chat_id', `-${data.tg.chat_id}`);
-                        formData.append('photo', imgBlob, 'photo.jpg');
-                        formData.append('caption', text);
-                        formData.append('parse_mode', 'HTML');
-
-                        // 3. Отправляем POST-запрос в Telegram
-                        const url = `https://api.telegram.org/bot${data.tg.token}/sendPhoto`;
+                        const url = `https://telegram.org{data.tg.token}/sendMessage`;
                         const response = await fetch(url, {
                             method: 'POST',
-                            body: formData
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                chat_id: `-${data.tg.chat_id}`,
+                                text: textWithPhoto,
+                                parse_mode: 'HTML',
+                                link_preview_options: {
+                                    url: data.photo,
+                                    prefer_large_media: true,
+                                    show_above_text: true // Картинка отобразится НАД текстом, как в sendPhoto
+                                }
+                            })
                         });
 
                         const result = await response.json();
@@ -325,12 +322,12 @@ jQuery(document).on('ready', function () {
                             console.error('Ошибка Telegram API:', result.description);
                         }
                     } catch (error) {
-                        console.error('Ошибка при отправке сообщения:', error);
+                        console.error('Ошибка при отправке:', error);
                     } finally {
-                        // Спиннер скроется только после реального завершения запроса
                         $spinner.removeClass('spinner_show');
                     }
                 }
+
             })
         }
         // END Telegram
