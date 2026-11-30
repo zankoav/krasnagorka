@@ -243,7 +243,7 @@ jQuery(document).on('ready', function () {
                 } else {
                     if (!$spinner.hasClass('spinner_show')) {
                         const data = await getData(result)
-                        sendMessage(data)
+                        await sendMessage(data)
                     }
                 }
 
